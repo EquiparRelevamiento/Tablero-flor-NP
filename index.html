@@ -1,0 +1,761 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<title>Tablero de Gestión NP — Producción / Logística</title>
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/PapaParse/5.4.1/papaparse.min.js"></script>
+<style>
+:root {
+  --bg: #ffffff;
+  --bg-elev: #f7f8fa;
+  --bg-card: #ffffff;
+  --border: #e4e7eb;
+  --border-soft: #eef1f4;
+  --text: #1a2332;
+  --text-dim: #5b6776;
+  --text-mute: #8b95a3;
+  --accent: #1e40af;
+  --crit: #dc2626;
+  --warn: #d97706;
+  --ok: #059669;
+  --info: #4f46e5;
+  --closed: #6b7280;
+  --shadow: 0 1px 3px rgba(0,0,0,0.04), 0 1px 2px rgba(0,0,0,0.03);
+}
+* { box-sizing: border-box; margin: 0; padding: 0; }
+body {
+  font-family: 'Inter', -apple-system, sans-serif;
+  background: var(--bg); color: var(--text);
+  line-height: 1.55; padding: 32px; min-height: 100vh; font-size: 14px;
+}
+.container { max-width: 1500px; margin: 0 auto; }
+header { border-bottom: 1px solid var(--border); padding-bottom: 22px; margin-bottom: 28px; }
+.brand-line { display: flex; align-items: baseline; gap: 14px; flex-wrap: wrap; }
+h1 { font-size: 22px; font-weight: 600; letter-spacing: -0.3px; }
+.brand-tag { font-family: 'IBM Plex Mono', monospace; font-size: 11px; color: var(--text-mute); text-transform: uppercase; letter-spacing: 1px; }
+.subtitle { color: var(--text-dim); font-size: 13px; margin-top: 8px; display: flex; gap: 16px; align-items: center; flex-wrap: wrap; }
+.refresh-btn { background: var(--bg-elev); border: 1px solid var(--border); color: var(--text-dim); padding: 6px 12px; border-radius: 5px; font-size: 11px; cursor: pointer; font-family: inherit; }
+.refresh-btn:hover { background: var(--accent); color: white; border-color: var(--accent); }
+.live-dot { display: inline-block; width: 7px; height: 7px; border-radius: 50%; background: var(--ok); margin-right: 6px; animation: pulse 2s infinite; }
+@keyframes pulse { 0%,100%{opacity:1;} 50%{opacity:0.4;} }
+.loader { text-align: center; padding: 80px 20px; color: var(--text-dim); }
+.loader .spinner { display: inline-block; width: 36px; height: 36px; border: 3px solid var(--border); border-top-color: var(--accent); border-radius: 50%; animation: spin 0.8s linear infinite; margin-bottom: 16px; }
+@keyframes spin { to { transform: rotate(360deg); } }
+.error-box { background: #fee2e2; border-left: 3px solid var(--crit); padding: 20px; border-radius: 6px; margin: 40px 0; }
+.error-box h3 { color: var(--crit); margin-bottom: 8px; }
+.error-box code { display: block; background: white; padding: 10px; margin-top: 10px; font-size: 11px; border-radius: 4px; word-break: break-all; }
+.tabs { display: flex; gap: 2px; margin-bottom: 28px; border-bottom: 1px solid var(--border); flex-wrap: wrap; }
+.tab { background: transparent; color: var(--text-dim); border: none; padding: 12px 16px; font-size: 13px; font-weight: 500; cursor: pointer; border-bottom: 2px solid transparent; font-family: inherit; }
+.tab:hover { color: var(--text); }
+.tab.active { color: var(--accent); border-bottom-color: var(--accent); font-weight: 600; }
+.panel { display: none; }
+.panel.active { display: block; }
+.grid-kpi { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 14px; margin-bottom: 28px; }
+.kpi { background: var(--bg-card); border: 1px solid var(--border); border-radius: 8px; padding: 18px; box-shadow: var(--shadow); }
+.kpi-label { font-size: 10px; color: var(--text-mute); text-transform: uppercase; letter-spacing: 0.8px; margin-bottom: 10px; font-weight: 600; }
+.kpi-value { font-size: 30px; font-weight: 700; line-height: 1; letter-spacing: -0.8px; font-feature-settings: "tnum"; }
+.kpi-sub { font-size: 11px; color: var(--text-mute); margin-top: 8px; }
+.kpi.crit { border-left: 3px solid var(--crit); } .kpi.crit .kpi-value { color: var(--crit); }
+.kpi.warn { border-left: 3px solid var(--warn); } .kpi.warn .kpi-value { color: var(--warn); }
+.kpi.ok { border-left: 3px solid var(--ok); } .kpi.ok .kpi-value { color: var(--ok); }
+.kpi.info { border-left: 3px solid var(--accent); } .kpi.info .kpi-value { color: var(--accent); }
+.section { margin-bottom: 28px; }
+.section-title { font-size: 13px; font-weight: 600; margin-bottom: 12px; display: flex; align-items: center; gap: 10px; text-transform: uppercase; letter-spacing: 0.6px; }
+.section-title::before { content: ""; width: 24px; height: 1px; background: var(--accent); }
+.card { background: var(--bg-card); border: 1px solid var(--border); border-radius: 8px; padding: 22px; box-shadow: var(--shadow); }
+.bar-row { display: grid; grid-template-columns: 220px 1fr 120px; gap: 14px; align-items: center; padding: 7px 0; }
+.bar-label { font-size: 13px; font-weight: 500; }
+.bar-track { background: var(--bg-elev); height: 18px; border-radius: 3px; overflow: hidden; }
+.bar-fill { height: 100%; border-radius: 3px; transition: width 0.6s ease-out; }
+.bar-value { font-size: 12px; font-weight: 600; text-align: right; color: var(--text-dim); font-family: 'IBM Plex Mono', monospace; }
+table { width: 100%; border-collapse: collapse; font-size: 13px; }
+thead th { background: var(--bg-elev); color: var(--text-dim); font-weight: 600; text-transform: uppercase; font-size: 10px; letter-spacing: 0.6px; padding: 11px 10px; text-align: left; border-bottom: 1px solid var(--border); position: sticky; top: 0; cursor: pointer; user-select: none; }
+thead th:hover { color: var(--text); background: #eef1f4; }
+tbody td { padding: 11px 10px; border-bottom: 1px solid var(--border-soft); vertical-align: top; }
+tbody tr:hover { background: var(--bg-elev); }
+.badge { display: inline-block; padding: 3px 8px; border-radius: 3px; font-size: 10px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.5px; }
+.badge.critica { background: #fee2e2; color: var(--crit); }
+.badge.alerta { background: #fef3c7; color: var(--warn); }
+.badge.normal { background: #d1fae5; color: var(--ok); }
+.badge.cerrada { background: #e5e7eb; color: var(--closed); }
+.filters { display: flex; gap: 10px; margin-bottom: 16px; flex-wrap: wrap; }
+.filters input, .filters select { background: var(--bg-card); border: 1px solid var(--border); color: var(--text); padding: 9px 12px; border-radius: 6px; font-size: 13px; font-family: inherit; }
+.filters input { flex: 1; min-width: 220px; }
+.filters input:focus, .filters select:focus { outline: none; border-color: var(--accent); }
+.exec-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin-bottom: 24px; }
+@media (max-width: 900px) { .exec-grid { grid-template-columns: 1fr; } }
+.exec-box { background: var(--bg-card); border: 1px solid var(--border); border-radius: 8px; padding: 22px; box-shadow: var(--shadow); }
+.exec-box h3 { font-size: 12px; margin-bottom: 14px; text-transform: uppercase; letter-spacing: 0.6px; font-weight: 600; padding-bottom: 10px; border-bottom: 1px solid var(--border-soft); }
+.exec-box ul { list-style: none; }
+.exec-box li { padding: 9px 0; font-size: 13px; color: var(--text-dim); border-bottom: 1px solid var(--border-soft); display: flex; gap: 12px; align-items: flex-start; }
+.exec-box li:last-child { border-bottom: none; }
+.exec-box li::before { content: "›"; color: var(--accent); flex-shrink: 0; font-weight: 700; }
+.exec-box li strong { color: var(--text); font-weight: 600; }
+.exec-box.crit { border-top: 3px solid var(--crit); }
+.exec-box.crit h3 { color: var(--crit); }
+.exec-box.crit li::before { content: "!"; color: var(--crit); font-family: 'IBM Plex Mono', monospace; }
+.exec-box.action { border-top: 3px solid var(--ok); }
+.exec-box.action h3 { color: var(--ok); }
+.exec-box.action li::before { content: "✓"; color: var(--ok); }
+.exec-box.warn { border-top: 3px solid var(--warn); }
+.exec-box.warn h3 { color: var(--warn); }
+.np-num { font-family: 'IBM Plex Mono', monospace; font-weight: 600; color: var(--accent); }
+.dias-bar { display: inline-block; min-width: 36px; padding: 2px 7px; border-radius: 3px; font-family: 'IBM Plex Mono', monospace; font-size: 11px; text-align: center; font-weight: 600; }
+.observ { font-size: 11px; color: var(--text-dim); max-width: 240px; }
+.ultimo-mov { font-size: 11px; color: var(--text-mute); font-style: italic; max-width: 200px; }
+.heat-matrix { display: grid; gap: 3px; }
+.heat-row-mat { display: grid; gap: 3px; }
+.heat-label { font-size: 11px; color: var(--text-dim); padding: 6px 8px; font-weight: 500; }
+.heat-val { padding: 12px 8px; text-align: center; font-size: 13px; font-weight: 600; border-radius: 3px; font-family: 'IBM Plex Mono', monospace; }
+.alert-box { background: var(--bg-elev); border-left: 3px solid var(--crit); padding: 16px 20px; border-radius: 4px; margin-bottom: 22px; }
+.alert-box.info { border-color: var(--accent); }
+.alert-box h4 { font-size: 12px; margin-bottom: 8px; text-transform: uppercase; letter-spacing: 0.6px; font-weight: 600; }
+.alert-box p { font-size: 13px; color: var(--text-dim); }
+.alert-box p strong { color: var(--text); }
+.flow-stages { display: flex; gap: 6px; flex-wrap: wrap; margin: 20px 0; }
+.flow-stage { flex: 1; min-width: 130px; background: var(--bg-card); border: 1px solid var(--border); border-radius: 6px; padding: 14px; text-align: center; }
+.flow-stage .num { font-size: 26px; font-weight: 700; letter-spacing: -0.5px; }
+.flow-stage .lbl { font-size: 10px; color: var(--text-mute); margin-top: 6px; text-transform: uppercase; letter-spacing: 0.5px; font-weight: 600; }
+.flow-stage .lbl-sub { font-size: 10px; color: var(--text-mute); margin-top: 4px; font-family: 'IBM Plex Mono', monospace; }
+.flow-arrow { display: flex; align-items: center; color: var(--text-mute); padding: 0 2px; font-size: 18px; }
+.flow-stage.hot { border-color: var(--crit); background: #fef2f2; }
+.flow-stage.hot .num { color: var(--crit); }
+.flow-stage.warm { border-color: var(--warn); background: #fffbeb; }
+.flow-stage.warm .num { color: var(--warn); }
+</style>
+</head>
+<body>
+<div class="container">
+<header>
+<div class="brand-line">
+<h1>Tablero de Gestión NP</h1>
+<span class="brand-tag">Producción · Logística · Live</span>
+</div>
+<div class="subtitle">
+<span><span class="live-dot"></span>Datos en vivo desde Google Sheets</span>
+<span id="lastUpdate" style="color:var(--text-mute);"></span>
+<button class="refresh-btn" id="refreshBtn">↻ Actualizar</button>
+</div>
+</header>
+
+<div id="loader" class="loader">
+<div class="spinner"></div>
+<div>Cargando datos del Sheet...</div>
+</div>
+
+<div id="error" style="display:none;"></div>
+
+<div id="content" style="display:none;">
+
+<div class="tabs">
+<button class="tab active" data-tab="resumen">Resumen Ejecutivo</button>
+<button class="tab" data-tab="kpis">Indicadores Clave</button>
+<button class="tab" data-tab="cuellos">Cuellos de Botella</button>
+<button class="tab" data-tab="mapas">Mapas de Calor</button>
+<button class="tab" data-tab="detalle">Vista NP por NP</button>
+<button class="tab" data-tab="reco">Recomendaciones</button>
+</div>
+
+<div class="panel active" id="resumen">
+<div class="alert-box" id="alertSituacion"></div>
+<div class="grid-kpi" id="kpisResumen"></div>
+<div class="exec-grid">
+<div class="exec-box crit"><h3>Principales problemas detectados</h3><ul id="problemasDetectados"></ul></div>
+<div class="exec-box"><h3>Etapas más críticas (días acumulados)</h3><ul id="etapasCriticas"></ul></div>
+<div class="exec-box warn"><h3>Riesgos operativos</h3><ul id="riesgosOperativos"></ul></div>
+<div class="exec-box action"><h3>Acciones recomendadas ahora</h3><ul id="accionesRecomendadas"></ul></div>
+</div>
+<div class="section">
+<div class="section-title">Flujo del proceso — Estado actual</div>
+<div class="card">
+<div class="flow-stages" id="flowStages"></div>
+<div style="font-size:11px;color:var(--text-mute);margin-top:4px;">Etapas en rojo concentran las NPs más antiguas y mayor desvío.</div>
+</div>
+</div>
+</div>
+
+<div class="panel" id="kpis">
+<div class="grid-kpi" id="kpisDetalle"></div>
+<div class="section"><div class="section-title">Cantidad de NPs por etapa actual (abiertas)</div><div class="card"><div id="stageBars"></div></div></div>
+<div class="section"><div class="section-title">Tiempo acumulado por etapa</div><div class="card"><div id="timeBars"></div><div style="font-size:11px;color:var(--text-mute);margin-top:14px;">Suma de días que cada NP estuvo en esa etapa. La barra más larga marca el mayor desperdicio.</div></div></div>
+</div>
+
+<div class="panel" id="cuellos">
+<div class="alert-box info"><h4 style="color:var(--accent)">Diagnóstico de cuellos de botella</h4><p>Combina <strong>cantidad de NPs estancadas</strong> + <strong>tiempo promedio en etapa</strong> + <strong>severidad del desvío SLA</strong>.</p></div>
+<div id="cuellosDetalle"></div>
+</div>
+
+<div class="panel" id="mapas">
+<div class="section"><div class="section-title">Mapa Cliente × Etapa</div><div class="card"><div id="heatClienteEtapa"></div></div></div>
+<div class="section"><div class="section-title">Mapa por Antigüedad</div><div class="card"><div id="heatAntiguedad"></div></div></div>
+<div class="section"><div class="section-title">Desvío SLA promedio por cliente (abiertas)</div><div class="card"><div id="clienteBars"></div></div></div>
+</div>
+
+<div class="panel" id="detalle">
+<div class="filters">
+<input type="text" id="searchNP" placeholder="Buscar por NP, cliente, observación...">
+<select id="filterEstado"><option value="">Todas las etapas</option></select>
+<select id="filterCliente"><option value="">Todos los clientes</option></select>
+<select id="filterSemaforo"><option value="">Todos los estados</option><option value="critica">Críticas</option><option value="alerta">Alerta</option><option value="normal">Normales</option><option value="cerrada">Cerradas</option></select>
+</div>
+<div class="card" style="padding:0;overflow-x:auto;">
+<table id="npTable">
+<thead><tr>
+<th data-sort="np">NP</th>
+<th data-sort="cliente">Cliente</th>
+<th data-sort="carga">Fecha ingreso</th>
+<th data-sort="estado">Etapa actual</th>
+<th data-sort="edad">Días totales</th>
+<th data-sort="desvio">Desvío SLA</th>
+<th data-sort="estado_op">Estado</th>
+<th>Última obs.</th>
+<th>Recomendación</th>
+</tr></thead>
+<tbody id="npTbody"></tbody>
+</table>
+</div>
+</div>
+
+<div class="panel" id="reco">
+<div class="exec-grid">
+<div class="exec-box crit"><h3>Qué atacar primero (esta semana)</h3><ul id="atacarPrimero"></ul></div>
+<div class="exec-box"><h3>Decisiones que debería tomar Gerencia</h3>
+<ul>
+<li>Definir SLA real con clientes y reflejarlo en sistema (NPs con SLA = 0 distorsionan la métrica).</li>
+<li>Política de NPs "zombi" (>60 días sin avance): ¿cancelación automática? ¿escalamiento obligatorio?</li>
+<li>Acuerdo formal con Comercial sobre tiempo máximo para definir especificaciones técnicas.</li>
+<li>Revisar niveles de stock crítico para evitar próximos quiebres.</li>
+</ul></div>
+<div class="exec-box warn"><h3>Datos que faltan para mejorar el control</h3>
+<ul>
+<li><strong>Responsable de cada etapa</strong> (quién hace qué, dónde se traba).</li>
+<li><strong>Tipo / línea de producto</strong> (para detectar si los problemas son por familia).</li>
+<li><strong>Prioridad declarada por Ventas</strong> (urgente / normal).</li>
+<li><strong>Motivo de demora estandarizado</strong> (hoy es texto libre).</li>
+<li><strong>SLA real comprometido</strong> (no SLA = 0 por default).</li>
+<li><strong>Vendedor que originó la NP</strong> (para feedback a comercial).</li>
+</ul></div>
+<div class="exec-box action"><h3>Automatizaciones a implementar</h3>
+<ul>
+<li><strong>Alerta diaria por mail</strong> a Comercial con NPs trabadas por falta de definición.</li>
+<li><strong>Alerta semanal a Gerencia</strong> con NPs >60 días sin movimiento.</li>
+<li><strong>Validación en carga de NP:</strong> obligar a definir especificación al crearla.</li>
+<li><strong>Deduplicación automática</strong> de filas: una NP por fila, etapa = la más reciente.</li>
+<li><strong>Categorización de motivos</strong> con lista desplegable en lugar de texto libre.</li>
+</ul></div>
+</div>
+</div>
+
+</div>
+</div>
+
+<script>
+const CSV_URL = "https://docs.google.com/spreadsheets/d/e/2PACX-1vS6rTESgX81vHgVrDadqQMxg8aTru3buVm0pvSbqaOnkcm5BXLyYV4GCQKw8lWReJaPYlKkNYUdCq0j/pub?gid=1499528294&single=true&output=csv";
+
+const stageOrder = ['Almacenes Corte','Almacenes pendientes falta mercadería','Produccion','Produccion, NP Pendientes','En PH','Logistica NEUQU'];
+const stageLabels = {
+  'Almacenes Corte':'Almacenes / Corte',
+  'Almacenes pendientes falta mercadería':'Falta Mercadería',
+  'Produccion':'Producción',
+  'Produccion, NP Pendientes':'Prod. Pendientes',
+  'En PH':'En PH',
+  'Logistica NEUQU':'Logística'
+};
+
+// Parse number that might use comma as decimal separator (Argentine format)
+function parseNum(v) {
+  if (v === null || v === undefined || v === '') return 0;
+  if (typeof v === 'number') return v;
+  let s = String(v).trim().replace(/\./g,'').replace(',','.');
+  const n = parseFloat(s);
+  return isNaN(n) ? 0 : n;
+}
+
+// Parse date from various formats (dd/mm/yyyy, dd-mm-yyyy, Excel serial, ISO)
+function parseDate(v) {
+  if (!v) return null;
+  if (v instanceof Date) return v;
+  const s = String(v).trim();
+  if (!s) return null;
+  // Excel serial number
+  const asNum = parseFloat(s);
+  if (!isNaN(asNum) && asNum > 25000 && asNum < 70000 && !s.includes('/') && !s.includes('-')) {
+    const epoch = new Date(Date.UTC(1899, 11, 30));
+    return new Date(epoch.getTime() + asNum * 86400000);
+  }
+  // dd/mm/yyyy or dd-mm-yyyy [hh:mm[:ss]]
+  const m = s.match(/^(\d{1,2})[\/\-](\d{1,2})[\/\-](\d{2,4})(?:\s+(\d{1,2}):(\d{1,2})(?::(\d{1,2}))?)?$/);
+  if (m) {
+    let [, d, mo, y, h, mi, se] = m;
+    y = y.length === 2 ? '20' + y : y;
+    return new Date(+y, +mo - 1, +d, +(h||0), +(mi||0), +(se||0));
+  }
+  // ISO format
+  const iso = new Date(s);
+  if (!isNaN(iso.getTime())) return iso;
+  return null;
+}
+
+let DATA = null;
+
+async function loadData() {
+  document.getElementById('loader').style.display = 'block';
+  document.getElementById('content').style.display = 'none';
+  document.getElementById('error').style.display = 'none';
+
+  try {
+    // Add cache-buster to force fresh fetch
+    const url = CSV_URL + '&_=' + Date.now();
+    const res = await fetch(url);
+    if (!res.ok) throw new Error('HTTP ' + res.status);
+    const text = await res.text();
+    const parsed = Papa.parse(text, { header: true, skipEmptyLines: true });
+    if (parsed.errors.length > 0) console.warn('CSV warnings:', parsed.errors);
+    const rows = parsed.data;
+    if (rows.length === 0) throw new Error('CSV vacío');
+
+    DATA = processData(rows);
+    renderAll();
+
+    document.getElementById('loader').style.display = 'none';
+    document.getElementById('content').style.display = 'block';
+    document.getElementById('lastUpdate').textContent = 'Actualizado: ' + new Date().toLocaleString('es-AR');
+  } catch (e) {
+    document.getElementById('loader').style.display = 'none';
+    document.getElementById('error').style.display = 'block';
+    document.getElementById('error').innerHTML = `<div class="error-box"><h3>No se pudo cargar el Sheet</h3><p>${e.message}</p><p style="margin-top:8px;font-size:12px;">Verificá que el Sheet siga publicado como CSV. URL usada:</p><code>${CSV_URL}</code></div>`;
+  }
+}
+
+function processData(rows) {
+  // Map columns - tolerant to small naming variations
+  const recs = rows.map(r => {
+    const get = (keys) => {
+      for (const k of keys) {
+        for (const colName of Object.keys(r)) {
+          if (colName.toLowerCase().trim() === k.toLowerCase().trim()) return r[colName];
+        }
+      }
+      return '';
+    };
+    return {
+      np: get(['NP']),
+      cliente: get(['Cliente']),
+      estado: get(['Estado']),
+      carga: parseDate(get(['Carga NP'])),
+      vencimiento: parseDate(get(['Vencimiento NP'])),
+      inicio_op: parseDate(get(['Inicio circuito operativo'])),
+      fin_op: parseDate(get(['Fin circuito operativo / Entrada Logística NEUQU','Fin circuito operativo'])),
+      estado_ciclo: get(['Estado del ciclo']),
+      sla: parseNum(get(['SLA Cliente (días)','SLA Cliente'])),
+      pre_op: parseNum(get(['Pre Operativo (días)','Pre Operativo'])),
+      almacen: parseNum(get(['Almacén (días)','Almacen (días)','Almacén'])),
+      falta_mat: parseNum(get(['Falta Material (días)','Falta Material'])),
+      produccion: parseNum(get(['Producción (días)','Produccion (días)','Producción'])),
+      en_ph: parseNum(get(['En PH (días)','En PH'])),
+      ciclo_cerr: parseNum(get(['Ciclo cerrado (días)','Ciclo cerrado'])),
+      estado_sla: get(['Estado SLA']),
+      desvio: parseNum(get(['Desvío SLA (días)','Desvio SLA (días)','Desvío SLA'])),
+      reprocesos: parseNum(get(['Reprocesos'])),
+      lista_actual: get(['Lista Actual']),
+      ultimo_mov: get(['Último Movimiento','Ultimo Movimiento']),
+      actualizado: parseDate(get(['Actualizado'])),
+      reg_hist: parseDate(get(['Registro Histórico','Registro Historico'])),
+    };
+  }).filter(r => r.np);
+
+  // Deduplicate: keep row where Estado === Lista Actual
+  const byNP = {};
+  recs.forEach(r => {
+    const key = String(r.np);
+    const match = r.estado === r.lista_actual;
+    if (!byNP[key] || (match && !byNP[key]._match)) {
+      byNP[key] = { ...r, _match: match };
+    }
+  });
+  const unique = Object.values(byNP);
+
+  // Reference date
+  const refDate = unique.reduce((mx, r) => r.actualizado && (!mx || r.actualizado > mx) ? r.actualizado : mx, null) || new Date();
+
+  // Enrich
+  unique.forEach(r => {
+    const days = r.carga ? Math.floor((refDate - r.carga) / 86400000) : 0;
+    r.edad = days;
+    r.carga_str = r.carga ? r.carga.toLocaleDateString('es-AR') : '';
+    r.vencimiento_str = r.vencimiento ? r.vencimiento.toLocaleDateString('es-AR') : '';
+    // Status
+    if (r.estado_ciclo === 'Cerrado') r.estado_op = 'cerrada';
+    else if (r.desvio >= 30) r.estado_op = 'critica';
+    else if (r.desvio >= 5) r.estado_op = 'alerta';
+    else r.estado_op = 'normal';
+    // Recommendation
+    const um = String(r.ultimo_mov).toLowerCase();
+    if (um.includes('comercial') || um.includes('comecial') || um.includes('no determina') || um.includes('no deternima')) r.recom = '⚠ Comercial debe definir especificación';
+    else if (um.includes('pendiente') || um.includes('falta')) r.recom = '⚠ Falta material — gestionar compra';
+    else if (r.estado_ciclo === 'Cerrado') r.recom = '✓ Cerrada';
+    else if (r.desvio >= 30) r.recom = '🔴 Escalar a gerencia';
+    else if (r.desvio >= 5) r.recom = '🟡 Acelerar — revisar bloqueo';
+    else r.recom = '🟢 En curso normal';
+  });
+
+  const open_nps = unique.filter(r => r.estado_ciclo !== 'Cerrado');
+  const closed_nps = unique.filter(r => r.estado_ciclo === 'Cerrado');
+
+  // Stage stats (open)
+  const stages = {};
+  [...new Set(open_nps.map(r => r.estado))].forEach(s => {
+    const sub = open_nps.filter(r => r.estado === s);
+    stages[s] = {
+      count: sub.length,
+      edad_prom: +(sub.reduce((a,b) => a + b.edad, 0) / sub.length).toFixed(1),
+      edad_max: Math.max(...sub.map(r => r.edad)),
+      desvio_prom: +(sub.reduce((a,b) => a + b.desvio, 0) / sub.length).toFixed(1),
+    };
+  });
+
+  // Cliente stats (open)
+  const clientes = {};
+  open_nps.forEach(r => {
+    if (!clientes[r.cliente]) clientes[r.cliente] = { nps: 0, desvio_sum: 0, desvio_max: 0, edad_sum: 0 };
+    clientes[r.cliente].nps++;
+    clientes[r.cliente].desvio_sum += r.desvio;
+    clientes[r.cliente].desvio_max = Math.max(clientes[r.cliente].desvio_max, r.desvio);
+    clientes[r.cliente].edad_sum += r.edad;
+  });
+  Object.values(clientes).forEach(c => {
+    c.desvio_prom = +(c.desvio_sum / c.nps).toFixed(1);
+    c.edad_prom = +(c.edad_sum / c.nps).toFixed(1);
+  });
+
+  // Time per stage
+  const etapa_time = {
+    'Pre Operativo': +open_nps.reduce((a,r) => a + r.pre_op, 0).toFixed(1),
+    'Almacén': +open_nps.reduce((a,r) => a + r.almacen, 0).toFixed(1),
+    'Falta Material': +open_nps.reduce((a,r) => a + r.falta_mat, 0).toFixed(1),
+    'Producción': +open_nps.reduce((a,r) => a + r.produccion, 0).toFixed(1),
+    'En PH': +open_nps.reduce((a,r) => a + r.en_ph, 0).toFixed(1),
+  };
+
+  const kpis = {
+    total: unique.length,
+    abiertas: open_nps.length,
+    cerradas: closed_nps.length,
+    vencidas: unique.filter(r => r.estado_sla === 'VENCIDA').length,
+    criticas: open_nps.filter(r => r.estado_op === 'critica').length,
+    alerta: open_nps.filter(r => r.estado_op === 'alerta').length,
+    normales: open_nps.filter(r => r.estado_op === 'normal').length,
+    listas_log: unique.filter(r => r.estado === 'Logistica NEUQU').length,
+    reprocesos: unique.reduce((a,r) => a + r.reprocesos, 0),
+    edad_max: open_nps.length ? Math.max(...open_nps.map(r => r.edad)) : 0,
+    desvio_prom_abiertas: open_nps.length ? +(open_nps.reduce((a,r) => a + r.desvio, 0) / open_nps.length).toFixed(1) : 0,
+    ciclo_prom_cerradas: closed_nps.length ? +(closed_nps.reduce((a,r) => a + r.pre_op + r.almacen + r.falta_mat + r.produccion + r.en_ph + r.ciclo_cerr, 0) / closed_nps.length).toFixed(1) : 0,
+    fecha_corte: refDate.toLocaleDateString('es-AR') + ' ' + refDate.toLocaleTimeString('es-AR', {hour:'2-digit',minute:'2-digit'}),
+    sla_cero: unique.filter(r => r.sla === 0).length,
+    duplicados: rows.length - unique.length,
+  };
+
+  return { records: unique, open_nps, closed_nps, kpis, stages, clientes, etapa_time };
+}
+
+function renderAll() {
+  renderResumen();
+  renderKpis();
+  renderCuellos();
+  renderMapas();
+  renderDetalle();
+  renderReco();
+}
+
+function renderResumen() {
+  const k = DATA.kpis;
+  document.getElementById('alertSituacion').innerHTML = `<h4 style="color:var(--crit)">Situación crítica</h4><p>De ${k.total} NPs, <strong>${k.vencidas} están VENCIDAS</strong> (${Math.round(k.vencidas/k.total*100)}%). Desvío promedio abiertas: <strong>${k.desvio_prom_abiertas} días</strong>. NP más antigua: <strong>${k.edad_max} días</strong>.</p>`;
+
+  document.getElementById('kpisResumen').innerHTML = `
+    <div class="kpi"><div class="kpi-label">NPs Totales</div><div class="kpi-value">${k.total}</div><div class="kpi-sub">${k.abiertas} abiertas · ${k.cerradas} cerradas</div></div>
+    <div class="kpi crit"><div class="kpi-label">Críticas</div><div class="kpi-value">${k.criticas}</div><div class="kpi-sub">Desvío SLA ≥ 30 días</div></div>
+    <div class="kpi warn"><div class="kpi-label">En Alerta</div><div class="kpi-value">${k.alerta}</div><div class="kpi-sub">Desvío SLA 5–30 días</div></div>
+    <div class="kpi ok"><div class="kpi-label">Listas Logística</div><div class="kpi-value">${k.listas_log}</div><div class="kpi-sub">En etapa final</div></div>
+  `;
+
+  // Detect top issues dynamically
+  const problemas = [];
+  const stage_sqm_alm = DATA.open_nps.filter(r => r.cliente.toUpperCase().includes('SQM') && r.estado.toLowerCase().includes('almacen'));
+  if (stage_sqm_alm.length >= 3) {
+    const prom = (stage_sqm_alm.reduce((a,b)=>a+b.edad,0)/stage_sqm_alm.length).toFixed(0);
+    problemas.push(`<strong>Comercial bloquea Almacenes:</strong> ${stage_sqm_alm.length} NPs de SQM estancadas ${prom} días promedio (comercial no define largo).`);
+  }
+  const falta_mat = DATA.open_nps.filter(r => r.estado === 'Almacenes pendientes falta mercadería');
+  if (falta_mat.length >= 2) {
+    problemas.push(`<strong>Falta de material crónico:</strong> ${falta_mat.length} NPs detenidas en "Almacenes pendientes falta mercadería".`);
+  }
+  const zombi = DATA.open_nps.filter(r => r.edad >= 60);
+  if (zombi.length >= 1) {
+    const maxEdad = Math.max(...zombi.map(r=>r.edad));
+    problemas.push(`<strong>NPs zombi (>60 días):</strong> ${zombi.length} NPs olvidadas, la más vieja tiene ${maxEdad} días sin avance.`);
+  }
+  if (k.duplicados > 0) {
+    problemas.push(`<strong>Duplicidad de registros:</strong> ${k.duplicados} filas con misma NP en distintas etapas — degrada la confiabilidad del reporte.`);
+  }
+  if (k.sla_cero > 0) {
+    problemas.push(`<strong>SLA mal cargado:</strong> ${k.sla_cero} NPs tienen SLA cliente = 0 días, lo que infla artificialmente el indicador de vencidas.`);
+  }
+  document.getElementById('problemasDetectados').innerHTML = problemas.map(p => `<li>${p}</li>`).join('');
+
+  // Etapas críticas
+  const tEntries = Object.entries(DATA.etapa_time).sort((a,b) => b[1] - a[1]).slice(0, 4);
+  document.getElementById('etapasCriticas').innerHTML = tEntries.map(([k,v]) => `<li><strong>${k}:</strong> ${v} días acumulados</li>`).join('');
+
+  // Riesgos
+  const cliRiesgo = Object.entries(DATA.clientes).sort((a,b) => b[1].nps - a[1].nps).slice(0, 2);
+  const riesgos = [];
+  cliRiesgo.forEach(([c,v]) => riesgos.push(`<strong>${c}:</strong> ${v.nps} NPs abiertas, desvío promedio ${v.desvio_prom} días.`));
+  if (k.edad_max >= 60) riesgos.push(`<strong>Capital inmovilizado:</strong> NPs sin cerrar de hace más de ${Math.floor(k.edad_max/30)} meses.`);
+  if (k.reprocesos <= 1 && k.abiertas > 10) riesgos.push(`<strong>Subregistro de reprocesos:</strong> solo ${k.reprocesos} reportados, probable subreporte.`);
+  if (k.sla_cero > k.total/3) riesgos.push(`<strong>Métricas distorsionadas:</strong> SLA=0 en muchas NPs enmascara la performance real.`);
+  document.getElementById('riesgosOperativos').innerHTML = riesgos.map(r => `<li>${r}</li>`).join('');
+
+  // Acciones
+  const acciones = [];
+  if (stage_sqm_alm.length >= 3) acciones.push(`<strong>Hoy:</strong> Reunión con Comercial para destrabar ${stage_sqm_alm.length} NPs de SQM.`);
+  if (falta_mat.length >= 2) acciones.push(`<strong>Esta semana:</strong> Plan de compra urgente para materiales pendientes — desbloquea ${falta_mat.length}+ NPs.`);
+  if (zombi.length >= 1) acciones.push(`<strong>Esta semana:</strong> Escalar las ${zombi.length} NPs >60 días — decidir cierre, cancelación o priorización.`);
+  acciones.push(`<strong>Este mes:</strong> Corregir SLAs en sistema y eliminar duplicados del Sheet.`);
+  document.getElementById('accionesRecomendadas').innerHTML = acciones.map(a => `<li>${a}</li>`).join('');
+
+  // Flow stages
+  const flowEl = document.getElementById('flowStages');
+  flowEl.innerHTML = '';
+  const counts = {};
+  DATA.records.forEach(r => { counts[r.estado] = (counts[r.estado]||0)+1; });
+  stageOrder.forEach((s,i) => {
+    const n = counts[s] || 0;
+    const stats = DATA.stages[s];
+    const hot = stats && stats.edad_prom >= 40;
+    const warm = stats && stats.edad_prom >= 20 && stats.edad_prom < 40;
+    const cls = hot ? 'hot' : (warm ? 'warm' : '');
+    flowEl.innerHTML += `<div class="flow-stage ${cls}"><div class="num">${n}</div><div class="lbl">${stageLabels[s]||s}</div><div class="lbl-sub">${stats ? stats.edad_prom+'d prom' : '—'}</div></div>`;
+    if (i < stageOrder.length-1) flowEl.innerHTML += '<div class="flow-arrow">→</div>';
+  });
+}
+
+function renderKpis() {
+  const k = DATA.kpis;
+  document.getElementById('kpisDetalle').innerHTML = `
+    <div class="kpi"><div class="kpi-label">NPs Abiertas</div><div class="kpi-value">${k.abiertas}</div></div>
+    <div class="kpi ok"><div class="kpi-label">NPs Cerradas</div><div class="kpi-value">${k.cerradas}</div></div>
+    <div class="kpi crit"><div class="kpi-label">Vencidas</div><div class="kpi-value">${k.vencidas}</div><div class="kpi-sub">${Math.round(k.vencidas/k.total*100)}% del total</div></div>
+    <div class="kpi warn"><div class="kpi-label">Desvío Prom. Abiertas</div><div class="kpi-value">${k.desvio_prom_abiertas}</div><div class="kpi-sub">días sobre SLA</div></div>
+    <div class="kpi info"><div class="kpi-label">Ciclo Prom. Cerradas</div><div class="kpi-value">${k.ciclo_prom_cerradas}</div><div class="kpi-sub">días totales</div></div>
+    <div class="kpi"><div class="kpi-label">Reprocesos</div><div class="kpi-value">${k.reprocesos}</div></div>
+  `;
+
+  const stageBars = document.getElementById('stageBars');
+  stageBars.innerHTML = '';
+  const stageEntries = Object.entries(DATA.stages).sort((a,b) => b[1].count - a[1].count);
+  if (stageEntries.length === 0) { stageBars.innerHTML = '<div style="color:var(--text-mute);padding:20px;">Sin NPs abiertas</div>'; return; }
+  const maxC = Math.max(...stageEntries.map(e => e[1].count));
+  stageEntries.forEach(([k,v]) => {
+    const pct = (v.count/maxC)*100;
+    const color = v.edad_prom >= 40 ? 'var(--crit)' : v.edad_prom >= 20 ? 'var(--warn)' : 'var(--accent)';
+    stageBars.innerHTML += `<div class="bar-row"><div class="bar-label">${k}</div><div class="bar-track"><div class="bar-fill" style="width:${pct}%;background:${color}"></div></div><div class="bar-value">${v.count} NPs · ${v.edad_prom}d</div></div>`;
+  });
+
+  const timeBars = document.getElementById('timeBars');
+  timeBars.innerHTML = '';
+  const timeEntries = Object.entries(DATA.etapa_time).sort((a,b) => b[1] - a[1]);
+  const maxT = Math.max(...timeEntries.map(e => e[1])) || 1;
+  timeEntries.forEach(([k,v]) => {
+    const pct = (v/maxT)*100;
+    const color = v >= 300 ? 'var(--crit)' : v >= 150 ? 'var(--warn)' : 'var(--accent)';
+    timeBars.innerHTML += `<div class="bar-row"><div class="bar-label">${k}</div><div class="bar-track"><div class="bar-fill" style="width:${pct}%;background:${color}"></div></div><div class="bar-value">${v}d</div></div>`;
+  });
+}
+
+function renderCuellos() {
+  const cont = document.getElementById('cuellosDetalle');
+  cont.innerHTML = '';
+
+  // Sort stages by total time spent (cuello = bottleneck by accumulated time)
+  const tEntries = Object.entries(DATA.etapa_time).sort((a,b) => b[1] - a[1]);
+  const stageEntries = Object.entries(DATA.stages).sort((a,b) => b[1].edad_prom - a[1].edad_prom);
+
+  let html = '';
+  // Cuello #1: stage with most accumulated time
+  if (tEntries[0]) {
+    const [k,v] = tEntries[0];
+    html += `<div class="section"><div class="section-title">Cuello #1 — ${k} (mayor tiempo acumulado)</div><div class="card"><p style="margin-bottom:12px;">Esta etapa acumula <strong>${v} días</strong> de espera entre todas las NPs abiertas. Es la mayor concentración de tiempo perdido del flujo.</p></div></div>`;
+  }
+  // Cuello #2: stage with worst average age
+  if (stageEntries[0]) {
+    const [k,v] = stageEntries[0];
+    const cli_top = {};
+    DATA.open_nps.filter(r => r.estado === k).forEach(r => { cli_top[r.cliente] = (cli_top[r.cliente]||0)+1; });
+    const top_cli = Object.entries(cli_top).sort((a,b) => b[1] - a[1])[0];
+    html += `<div class="section"><div class="section-title">Cuello #2 — ${k} (mayor antigüedad)</div><div class="card"><p style="margin-bottom:12px;"><strong>${v.count} NPs</strong> con antigüedad promedio de <strong>${v.edad_prom} días</strong>. Concentración principal: ${top_cli ? `<strong>${top_cli[0]}</strong> (${top_cli[1]} NPs)` : '—'}.</p></div></div>`;
+  }
+  // Cuello #3: zombie NPs
+  const zombi = DATA.open_nps.filter(r => r.edad >= 60);
+  if (zombi.length > 0) {
+    html += `<div class="section"><div class="section-title">Cuello #3 — NPs zombi (>60 días)</div><div class="card"><p style="margin-bottom:12px;"><strong>${zombi.length} NPs</strong> con más de 60 días sin cerrar. NP más antigua: <strong>${Math.max(...zombi.map(r=>r.edad))} días</strong>.</p></div></div>`;
+  }
+  // Priorización
+  html += `<div class="section"><div class="section-title">Priorización por impacto</div><div class="card" style="padding:0;overflow:hidden;"><table><thead><tr><th style="width:40px;">#</th><th>Etapa</th><th>NPs</th><th>Edad prom</th><th>Desvío prom</th></tr></thead><tbody>`;
+  Object.entries(DATA.stages).sort((a,b) => b[1].edad_prom - a[1].edad_prom).forEach(([k,v], i) => {
+    html += `<tr><td><strong>${i+1}</strong></td><td>${k}</td><td>${v.count}</td><td>${v.edad_prom}d</td><td>${v.desvio_prom}d</td></tr>`;
+  });
+  html += `</tbody></table></div></div>`;
+  cont.innerHTML = html;
+}
+
+function renderMapas() {
+  const heatCE = document.getElementById('heatClienteEtapa');
+  const clientes = [...new Set(DATA.open_nps.map(r => r.cliente))].sort();
+  const etapas = stageOrder.filter(s => s !== 'Logistica NEUQU');
+  let html = `<div class="heat-matrix"><div class="heat-row-mat" style="grid-template-columns: 220px repeat(${etapas.length}, 1fr);"><div class="heat-label"></div>`;
+  etapas.forEach(e => html += `<div class="heat-label" style="text-align:center;">${stageLabels[e]||e}</div>`);
+  html += '</div>';
+  clientes.forEach(c => {
+    html += `<div class="heat-row-mat" style="grid-template-columns: 220px repeat(${etapas.length}, 1fr);"><div class="heat-label" style="text-align:right;">${c}</div>`;
+    etapas.forEach(e => {
+      const n = DATA.open_nps.filter(r => r.cliente === c && r.estado === e).length;
+      let bg = 'var(--bg-elev)', color = 'var(--text-mute)';
+      if (n > 0) {
+        const intensity = Math.min(1, n/5);
+        bg = `rgba(220,38,38,${0.12 + intensity*0.55})`;
+        color = intensity > 0.4 ? 'white' : 'var(--crit)';
+      }
+      html += `<div class="heat-val" style="background:${bg};color:${color};">${n||'·'}</div>`;
+    });
+    html += '</div>';
+  });
+  html += '</div>';
+  heatCE.innerHTML = html;
+
+  const heatA = document.getElementById('heatAntiguedad');
+  const tramos = ['0-7','8-15','16-30','31-60','>60'];
+  const getTramo = (d) => d<=7?'0-7':d<=15?'8-15':d<=30?'16-30':d<=60?'31-60':'>60';
+  let htmlA = `<div class="heat-matrix"><div class="heat-row-mat" style="grid-template-columns: 220px repeat(${tramos.length}, 1fr);"><div class="heat-label"></div>`;
+  tramos.forEach(t => htmlA += `<div class="heat-label" style="text-align:center;">${t} días</div>`);
+  htmlA += '</div>';
+  stageOrder.forEach(s => {
+    if (!DATA.open_nps.some(r => r.estado === s)) return;
+    htmlA += `<div class="heat-row-mat" style="grid-template-columns: 220px repeat(${tramos.length}, 1fr);"><div class="heat-label" style="text-align:right;">${stageLabels[s]||s}</div>`;
+    tramos.forEach(t => {
+      const n = DATA.open_nps.filter(r => r.estado === s && getTramo(r.edad) === t).length;
+      let bg = 'var(--bg-elev)', color = 'var(--text-mute)';
+      if (n > 0) {
+        const sev = tramos.indexOf(t)/4;
+        const r1 = Math.round(30+(220-30)*sev), g1 = Math.round(64-(64-38)*sev), b1 = Math.round(175-(175-38)*sev);
+        bg = `rgba(${r1},${g1},${b1},${0.15 + sev*0.5})`;
+        color = sev >= 0.5 ? 'white' : 'var(--text)';
+      }
+      htmlA += `<div class="heat-val" style="background:${bg};color:${color};">${n||'·'}</div>`;
+    });
+    htmlA += '</div>';
+  });
+  htmlA += '</div>';
+  heatA.innerHTML = htmlA;
+
+  const clBars = document.getElementById('clienteBars');
+  clBars.innerHTML = '';
+  const clEntries = Object.entries(DATA.clientes).sort((a,b) => b[1].desvio_prom - a[1].desvio_prom);
+  const maxD = Math.max(...clEntries.map(e => e[1].desvio_prom)) || 1;
+  clEntries.forEach(([k,v]) => {
+    const pct = (v.desvio_prom/maxD)*100;
+    const color = v.desvio_prom >= 50 ? 'var(--crit)' : v.desvio_prom >= 20 ? 'var(--warn)' : 'var(--ok)';
+    clBars.innerHTML += `<div class="bar-row"><div class="bar-label">${k}</div><div class="bar-track"><div class="bar-fill" style="width:${pct}%;background:${color}"></div></div><div class="bar-value">${v.desvio_prom}d · ${v.nps} NPs</div></div>`;
+  });
+}
+
+let sortKey='desvio', sortDir=-1;
+function renderDetalle() {
+  const fEstado = document.getElementById('filterEstado');
+  const fCliente = document.getElementById('filterCliente');
+  fEstado.innerHTML = '<option value="">Todas las etapas</option>';
+  fCliente.innerHTML = '<option value="">Todos los clientes</option>';
+  [...new Set(DATA.records.map(r=>r.estado))].sort().forEach(e => fEstado.innerHTML += `<option value="${e}">${e}</option>`);
+  [...new Set(DATA.records.map(r=>r.cliente))].sort().forEach(c => fCliente.innerHTML += `<option value="${c}">${c}</option>`);
+  renderTable();
+}
+
+function renderTable() {
+  const tbody = document.getElementById('npTbody');
+  const q = document.getElementById('searchNP').value.toLowerCase();
+  const fE = document.getElementById('filterEstado').value;
+  const fC = document.getElementById('filterCliente').value;
+  const fS = document.getElementById('filterSemaforo').value;
+
+  let rows = DATA.records.filter(r => {
+    if (fE && r.estado !== fE) return false;
+    if (fC && r.cliente !== fC) return false;
+    if (fS && r.estado_op !== fS) return false;
+    if (q && !(String(r.np).includes(q) || r.cliente.toLowerCase().includes(q) || String(r.ultimo_mov).toLowerCase().includes(q))) return false;
+    return true;
+  });
+  rows.sort((a,b) => {
+    const va=a[sortKey], vb=b[sortKey];
+    if (typeof va === 'number') return (va-vb)*sortDir;
+    return String(va).localeCompare(String(vb))*sortDir;
+  });
+  tbody.innerHTML = rows.map(r => {
+    const desvColor = r.desvio >= 30 ? 'var(--crit)' : r.desvio >= 5 ? 'var(--warn)' : 'var(--ok)';
+    const edadBg = r.edad>=60?'#fee2e2':r.edad>=30?'#fef3c7':'#d1fae5';
+    const edadFg = r.edad>=60?'var(--crit)':r.edad>=30?'var(--warn)':'var(--ok)';
+    const um = String(r.ultimo_mov);
+    return `<tr>
+      <td class="np-num">${r.np}</td>
+      <td style="font-size:12px;">${r.cliente}</td>
+      <td>${r.carga_str}</td>
+      <td>${r.estado}</td>
+      <td><span class="dias-bar" style="background:${edadBg};color:${edadFg}">${r.edad}d</span></td>
+      <td style="color:${desvColor};font-weight:600;font-family:'IBM Plex Mono',monospace;">${r.desvio.toFixed(1)}d</td>
+      <td><span class="badge ${r.estado_op}">${r.estado_op}</span></td>
+      <td class="ultimo-mov">${um.substring(0,80)}${um.length>80?'…':''}</td>
+      <td class="observ">${r.recom}</td>
+    </tr>`;
+  }).join('');
+}
+
+function renderReco() {
+  const acc = [];
+  const stage_sqm_alm = DATA.open_nps.filter(r => r.cliente.toUpperCase().includes('SQM') && r.estado.toLowerCase().includes('almacen'));
+  if (stage_sqm_alm.length >= 3) acc.push(`<strong>SQM × Comercial (${stage_sqm_alm.length} NPs):</strong> escalar a Comercial para definir especificaciones. Bloqueo más fácil de resolver y de mayor volumen.`);
+  const falta_mat = DATA.open_nps.filter(r => r.estado === 'Almacenes pendientes falta mercadería');
+  if (falta_mat.length >= 2) acc.push(`<strong>Compras urgentes (${falta_mat.length} NPs):</strong> materiales pendientes en almacén — prioridad máxima.`);
+  const zombi = DATA.open_nps.filter(r => r.edad >= 90).sort((a,b) => b.edad - a.edad);
+  if (zombi.length > 0) {
+    const top = zombi.slice(0,3).map(r => `NP ${r.np} (${r.cliente}, ${r.edad}d)`).join(', ');
+    acc.push(`<strong>Escalar a Gerencia:</strong> ${top}.`);
+  }
+  document.getElementById('atacarPrimero').innerHTML = acc.map(a => `<li>${a}</li>`).join('');
+}
+
+// Wire up tabs
+document.querySelectorAll('.tab').forEach(t => t.addEventListener('click', () => {
+  document.querySelectorAll('.tab').forEach(x => x.classList.remove('active'));
+  document.querySelectorAll('.panel').forEach(x => x.classList.remove('active'));
+  t.classList.add('active');
+  document.getElementById(t.dataset.tab).classList.add('active');
+}));
+
+// Wire up filters
+['searchNP','filterEstado','filterCliente','filterSemaforo'].forEach(id => {
+  document.getElementById(id).addEventListener('input', renderTable);
+  document.getElementById(id).addEventListener('change', renderTable);
+});
+document.querySelectorAll('#npTable th[data-sort]').forEach(th => th.addEventListener('click', () => {
+  const k = th.dataset.sort;
+  if (sortKey===k) sortDir*=-1; else { sortKey=k; sortDir=-1; }
+  renderTable();
+}));
+
+document.getElementById('refreshBtn').addEventListener('click', loadData);
+loadData();
+</script>
+</body>
+</html>
